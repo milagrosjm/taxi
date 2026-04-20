@@ -1,4 +1,6 @@
 package com.solvd.taxi.service;
+import com.solvd.taxi.annotations.Logger;
+import com.solvd.taxi.annotations.ValidateInput;
 import com.solvd.taxi.enums.DriverStatus;
 import com.solvd.taxi.model.exception.DriverNotAvailable;
 import com.solvd.taxi.model.exception.InvalidLocation;
@@ -10,7 +12,6 @@ import com.solvd.taxi.model.trip.*;
 import com.solvd.taxi.pricing.PriceCalculator;
 import com.solvd.taxi.functionalInterface.DistanceCalculator;
 import com.solvd.taxi.functionalInterface.DriverSelector;
-import com.solvd.taxi.functionalInterface.DiscountStrategy;
 
 import java.util.List;
 
@@ -32,6 +33,8 @@ public class TripService <D extends Driver, R extends RequestTrip, T extends Tri
         this.priceCalculator = priceCalculator;
     }
 
+    @ValidateInput
+    @Logger("INFO")
     public T createTrip(R request, List<D> drivers, DriverSelector<D> selector) throws DriverNotAvailable, InvalidLocation, InvalidPricing {
 
         int travelingTime = this.calculateTravelingTime(request.getPointA(), request.getPointB());
@@ -51,7 +54,7 @@ public class TripService <D extends Driver, R extends RequestTrip, T extends Tri
 
     }
 
-
+    @ValidateInput
     public D findDriver(List<D> drivers, PointLocation pointA) throws DriverNotAvailable{
 
         if (drivers == null || drivers.isEmpty()){

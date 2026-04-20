@@ -31,10 +31,10 @@ public class RequestTrip {
                 """,
                 passenger.getName(),
                 passenger.getLastName(),
-                pointA.getX(),
-                pointA.getY(),
-                pointB.getX(),
-                pointB.getY(),
+                pointA.x(),
+                pointA.y(),
+                pointB.x(),
+                pointB.y(),
                 type.getTypeName()
         );
     }

@@ -19,11 +19,11 @@ import com.solvd.taxi.model.person.*;
 import com.solvd.taxi.model.vehicle.*;
 import com.solvd.taxi.pricing.*;
 import com.solvd.taxi.service.*;
+import com.solvd.taxi.util.MethodInfo;
+import com.solvd.taxi.util.ReflectionUtils;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-
-import com.solvd.taxi.FileAnalysis;
 
 public class Main {
 
@@ -93,8 +93,8 @@ public class Main {
     Deque<Trip> tripHistory = new ArrayDeque<>();
 
     DistanceCalculator euclidean = (a, b) -> {
-        double dx = a.getX() - b.getX();
-        double dy = a.getY() - b.getY();
+        double dx = a.x() - b.x();
+        double dy = a.y() - b.y();
         return Math.sqrt(dx * dx + dy * dy);
     };
 
@@ -113,12 +113,12 @@ public class Main {
         );
         tripHistory.push(trip);
         ServiceResult<Trip> result = new ServiceResult<>(trip, "Trip created successfully");
-        Trip createdTrip = result.getData();
+        Trip createdTrip = result.data();
 
         Pair<Driver, Vehicle[]> driverVehiclePair = new Pair<>(driver1, vehicles);
         
         LOGGER.info("Driver: " + createdTrip.getDriver().getName() + " " + createdTrip.getDriver().getLastName());
-        LOGGER.info("Driver " + driverVehiclePair.getKey().getName() + " has vehicles: " + driverVehiclePair.getValue().length);
+        LOGGER.info("Driver " + driverVehiclePair.key().getName() + " has vehicles: " + driverVehiclePair.value().length);
         LOGGER.info("Price: " + createdTrip.getPrice());
         LOGGER.info("Waiting time: " + createdTrip.getWaitingTime());
         LOGGER.info("Traveling time: " + createdTrip.getTravelingTime());
@@ -143,6 +143,12 @@ public class Main {
     } catch (IOException e) {
         LOGGER.error(e.getMessage());
     }
+
+    List<MethodInfo> methods = ReflectionUtils.logAnnotatedMethods(service);
+
+    methods.forEach(m ->
+        System.out.println("RECORD --" + m.name() + " | " + m.level())
+);
 
     }
 }
