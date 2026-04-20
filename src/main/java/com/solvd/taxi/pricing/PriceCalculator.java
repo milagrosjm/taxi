@@ -1,11 +1,11 @@
 package com.solvd.taxi.pricing;
 
-import java.net.Authenticator.RequestorType;
-
+import com.solvd.taxi.annotations.PricingPolicy;
 import com.solvd.taxi.functionalInterface.DiscountStrategy;
 import com.solvd.taxi.model.exception.InvalidPricing;
 import com.solvd.taxi.model.trip.RequestTrip;
 
+@PricingPolicy("distance-based")
 public class PriceCalculator{
 
     private double base;
