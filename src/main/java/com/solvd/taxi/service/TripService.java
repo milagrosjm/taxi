@@ -2,6 +2,8 @@ package com.solvd.taxi.service;
 import com.solvd.taxi.annotations.Logger;
 import com.solvd.taxi.annotations.ValidateInput;
 import com.solvd.taxi.enums.DriverStatus;
+import com.solvd.taxi.model.connection.Connection;
+import com.solvd.taxi.model.connection.ConnectionPool;
 import com.solvd.taxi.model.exception.DriverNotAvailable;
 import com.solvd.taxi.model.exception.InvalidLocation;
 import com.solvd.taxi.model.exception.InvalidPricing;
@@ -19,6 +21,7 @@ public class TripService <D extends Driver, R extends RequestTrip, T extends Tri
 
     private PriceCalculator priceCalculator;
     private DistanceCalculator distanceCalculator;
+    private final ConnectionPool pool = ConnectionPool.getInstance();
 
     public TripService(PriceCalculator priceCalculator, DistanceCalculator distanceCalculator){
         this.priceCalculator = priceCalculator;
@@ -37,21 +40,49 @@ public class TripService <D extends Driver, R extends RequestTrip, T extends Tri
     @Logger("INFO")
     public T createTrip(R request, List<D> drivers, DriverSelector<D> selector) throws DriverNotAvailable, InvalidLocation, InvalidPricing {
 
-        int travelingTime = this.calculateTravelingTime(request.getPointA(), request.getPointB());
+        Connection conn = null;
 
-        D driver = selector.select(drivers);
+        try {
+                conn = pool.acquire();
 
-        double distance = this.calculateDistance(request.getPointA(), request.getPointB());
+                int travelingTime = this.calculateTravelingTime(
+                    request.getPointA(), request.getPointB()
+                );
 
-        double price = this.priceCalculator.calculatePrice(distance, request);
+                D driver;
 
-        int waitingTime = this.calculateWaitingTime(driver, request.getPointA());
+                synchronized (drivers) {
+                    driver = selector.select(drivers);
+                }
 
-        DriverAssignedState assignedState = new DriverAssignedState();
+                double distance = this.calculateDistance(
+                    request.getPointA(), request.getPointB()
+                );
 
-        return (T) new Trip(driver, request, distance, price, waitingTime, travelingTime, assignedState);
+                double price = this.priceCalculator.calculatePrice(distance, request);
 
+                int waitingTime = this.calculateWaitingTime(driver, request.getPointA());
 
+                DriverAssignedState assignedState = new DriverAssignedState();
+
+                return (T) new Trip(
+                    driver,
+                    request,
+                    distance,
+                    price,
+                    waitingTime,
+                    travelingTime,
+                    assignedState
+                );
+
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new RuntimeException("Interrupted while acquiring connection", e);
+
+            } finally {
+                if (conn != null) {
+                    pool.release(conn);
+                }}
     }
 
     @ValidateInput

@@ -3,14 +3,12 @@ package com.solvd.taxi;
 import java.io.IOException;
 import java.time.*;
 import java.util.*;
+import java.util.concurrent.*;
 
 import com.solvd.taxi.enums.*;
-import com.solvd.taxi.functionalInterface.DistanceCalculator;
-import com.solvd.taxi.functionalInterface.DiscountStrategy;
+import com.solvd.taxi.functionalInterface.*;
 import com.solvd.taxi.model.trip.*;
-import com.solvd.taxi.model.exception.DriverNotAvailable;
-import com.solvd.taxi.model.exception.InvalidLocation;
-import com.solvd.taxi.model.exception.InvalidPricing;
+import com.solvd.taxi.model.exception.*;
 import com.solvd.taxi.model.generics.Pair;
 import com.solvd.taxi.model.generics.ServiceResult;
 import com.solvd.taxi.model.location.*;
@@ -19,157 +17,230 @@ import com.solvd.taxi.model.person.*;
 import com.solvd.taxi.model.vehicle.*;
 import com.solvd.taxi.pricing.*;
 import com.solvd.taxi.service.*;
-import com.solvd.taxi.util.MethodInfo;
-import com.solvd.taxi.util.ReflectionUtils;
+import com.solvd.taxi.threads.*;
+import com.solvd.taxi.util.*;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 public class Main {
 
-
     public static final Logger LOGGER = LogManager.getLogger(Main.class);
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws InterruptedException {
 
-    Car taxi1 = new Car("EJL768", "Corsa",  Set.of(VehicleFeature.AIR_CONDITIONING, VehicleFeature.PET_FRIENDLY));
-    Motocycle moto = new Motocycle("EJL123", "Honda", Set.of());
-    Vehicle [] vehicles = {taxi1, moto};
-    PointLocation locationDriver = new PointLocation(3.444, 100.333);
-    Driver driver1 = new Driver(
-    "Jorge", 
-    "Moreno", 
-    17234657, 
-    LocalDate.of(1998, 9, 13), 
-    "+54351768543", 
-    "jorgemoreno@gmail.com", 
-    vehicles, 
-    DriverStatus.AVAILABLE, 
-    locationDriver,
-    DriverRating.FOUR_STARS);
-    
-    Map<Driver, Vehicle[]> driverVehicles = new HashMap<>();
-    driverVehicles.put(driver1, vehicles);
+        // =========================
+        // SETUP
+        // =========================
 
-    List<Driver> drivers = new ArrayList<>();
-    drivers.add(driver1);
+        Vehicle[] vehicles = {
+            new Car("EJL768", "Corsa", Set.of(VehicleFeature.AIR_CONDITIONING)),
+            new Motocycle("EJL123", "Honda", Set.of())
+        };
 
-    DebitCardPayment paymentMethod = new DebitCardPayment();
-    PointLocation locationPassenger = new PointLocation(11.500, 1.333);
-    Passenger passenger1 = new Passenger(
-        "Julian", 
-        "Perez", 
-        9123456, 
-        LocalDate.of(1978, 10, 30), 
-        "+54351768333", 
-        "julianperez@gmail.com", 
-        paymentMethod,
-        locationPassenger
-    );
+        List<Driver> drivers = new ArrayList<>();
 
-    Set<Passenger> passangers = new HashSet<>();
-    passangers.add(passenger1);
+        for (int i = 0; i < 7; i++) {
+            drivers.add(new Driver(
+                "Driver" + i,
+                "Test",
+                1000 + i,
+                LocalDate.now(),
+                "1234567",
+                "driver@gmail.com",
+                vehicles,
+                DriverStatus.AVAILABLE,
+                new PointLocation(1, 1),
+                DriverRating.FOUR_STARS
+            ));
+        }
 
-    PointLocation locationA = new PointLocation(11.444, 1.333);
-    PointLocation locationB = new PointLocation(100.444, 0.333);
-    NormalTrip typeTrip = new NormalTrip();
-    RequestTrip request = new RequestTrip(
-        passenger1, 
-        locationA, 
-        locationB, 
-        LocalDateTime.now(), 
-        typeTrip);   
-
-    Queue<RequestTrip> tripQueue = new LinkedList<>();
-    tripQueue.add(request);
-
-    DiscountStrategy nightDiscount = r -> {
-        int hour = r.getRequestTime().getHour();
-        return (hour >= 22) ? 50 : 0;
-    };
-
-    PriceCalculator priceCalculator = new PriceCalculator(150, 30, nightDiscount);
-
-    Deque<Trip> tripHistory = new ArrayDeque<>();
-
-    DistanceCalculator euclidean = (a, b) -> {
-        double dx = a.x() - b.x();
-        double dy = a.y() - b.y();
-        return Math.sqrt(dx * dx + dy * dy);
-    };
-
-    TripService<Driver, RequestTrip, Trip> service = new TripService<>(priceCalculator, euclidean);
-    try {
-        RequestTrip nextRequest = tripQueue.poll();
-        Trip trip = service.createTrip(nextRequest, drivers, ds ->
-            ds.stream()
-            .filter(d -> d.getStatus() == DriverStatus.AVAILABLE)
-            .findFirst()
-            .map(d -> {
-                d.setStatus(DriverStatus.OCCUPIED);
-                return d;
-            })
-            .orElseThrow(() -> new DriverNotAvailable("No drivers available"))
+        Passenger passenger = new Passenger(
+            "Julian", "Perez", 123,
+            LocalDate.now(), "123", "mail",
+            new DebitCardPayment(),
+            new PointLocation(1, 1)
         );
-        tripHistory.push(trip);
-        ServiceResult<Trip> result = new ServiceResult<>(trip, "Trip created successfully");
-        Trip createdTrip = result.data();
 
-        Pair<Driver, Vehicle[]> driverVehiclePair = new Pair<>(driver1, vehicles);
-        
-        LOGGER.info("Driver: " + createdTrip.getDriver().getName() + " " + createdTrip.getDriver().getLastName());
-        LOGGER.info("Driver " + driverVehiclePair.key().getName() + " has vehicles: " + driverVehiclePair.value().length);
-        LOGGER.info("Price: " + createdTrip.getPrice());
-        LOGGER.info("Waiting time: " + createdTrip.getWaitingTime());
-        LOGGER.info("Traveling time: " + createdTrip.getTravelingTime());
+        PointLocation A = new PointLocation(1, 1);
+        PointLocation B = new PointLocation(5, 5);
 
-        LOGGER.info("Passengers registered: " + passangers.size());
-        LOGGER.info("Trips in history: " + tripHistory.size());
+        DiscountStrategy discount = r ->
+            (r.getRequestTime().getHour() >= 22) ? 50 : 0;
 
-    } catch (DriverNotAvailable e){
-        LOGGER.error(e.getMessage());
-    } catch (InvalidLocation e){
-        LOGGER.error(e.getMessage());
-    } catch (InvalidPricing e){
-        LOGGER.error(e.getMessage());
-    }
-    
-    try{
-        FileAnalysis.countWordsFromFile(
-            "src/main/resources/input.txt",
-            "src/main/resources/output.txt",
-            Arrays.asList("QA", "testing","tester")
-        );
-    } catch (IOException e) {
-        LOGGER.error(e.getMessage());
-    }
+        PriceCalculator priceCalculator = new PriceCalculator(150, 30, discount);
 
-    List<MethodInfo> methods = ReflectionUtils.logAnnotatedMethods(service);
+        DistanceCalculator distance = (a, b) -> {
+            double dx = a.x() - b.x();
+            double dy = a.y() - b.y();
+            return Math.sqrt(dx * dx + dy * dy);
+        };
 
-    methods.forEach(m ->
-        System.out.println("RECORD --" + m.name() + " | " + m.level())
-);
+        TripService<Driver, RequestTrip, Trip> service =
+            new TripService<>(priceCalculator, distance);
 
+        // =========================
+        // 1. SIMULATE A SINGLE TRIP
+        // =========================
+        System.out.println("===== SIMULATE SINGLE TRIP =====");
+
+        Deque<Trip> tripHistory = new ArrayDeque<>();
+        Set<Passenger> passengers = new HashSet<>();
+        passengers.add(passenger);
+
+        Map<Driver, Vehicle[]> driverVehicles = new HashMap<>();
+        driverVehicles.put(drivers.get(0), vehicles);
+
+        try {
+            Trip trip = service.createTrip(
+                new RequestTrip(passenger, A, B, LocalDateTime.now(), new NormalTrip()),
+                drivers,
+                ds -> ds.stream()
+                        .filter(d -> d.getStatus() == DriverStatus.AVAILABLE)
+                        .findFirst()
+                        .map(d -> {
+                            d.setStatus(DriverStatus.OCCUPIED);
+                            return d;
+                        })
+                        .orElseThrow(() -> new DriverNotAvailable("No drivers available"))
+            );
+
+            tripHistory.push(trip);
+
+            ServiceResult<Trip> result =
+                new ServiceResult<>(trip, "Trip created successfully");
+
+            Trip createdTrip = result.data();
+
+            Pair<Driver, Vehicle[]> driverVehiclePair =
+                new Pair<>(createdTrip.getDriver(), vehicles);
+
+            // 🔥 TUS LOGS ORIGINALES (RESTAURADOS)
+            LOGGER.info("Driver: " +
+                createdTrip.getDriver().getName() + " " +
+                createdTrip.getDriver().getLastName());
+
+            LOGGER.info("Driver " +
+                driverVehiclePair.key().getName() +
+                " has vehicles: " +
+                driverVehiclePair.value().length);
+
+            LOGGER.info("Price: " + createdTrip.getPrice());
+            LOGGER.info("Waiting time: " + createdTrip.getWaitingTime());
+            LOGGER.info("Traveling time: " + createdTrip.getTravelingTime());
+
+            LOGGER.info("Passengers registered: " + passengers.size());
+            LOGGER.info("Trips in history: " + tripHistory.size());
+
+        } catch (Exception e) {
+            LOGGER.error(e.getMessage());
+        }
+
+        // =========================
+        // 2. REFLECTION
+        // =========================
+        System.out.println("===== REFLECTION =====");
+
+        ReflectionUtils.logAnnotatedMethods(service)
+            .forEach(m -> System.out.println(m.name() + " | " + m.level()));
+
+        // =========================
+        // 3. THREADS
+        // =========================
+        System.out.println("===== THREADS =====");
+
+        Thread t1 = new PrinterThread("Thread-Extends");
+        Thread t2 = new Thread(new PrinterRunnable(), "Thread-Runnable");
+
+        t1.start();
+        t2.start();
+
+        t1.join();
+        t2.join();
+
+        // =========================
+        // 4. POOL
+        // =========================
+        System.out.println("===== CONCURRENT TRIPS =====");
+
+        ExecutorService executor = Executors.newFixedThreadPool(7);
+
+        for (int i = 0; i < 7; i++) {
+            executor.submit(() -> {
+                try {
+                    Trip trip = service.createTrip(
+                        new RequestTrip(passenger, A, B, LocalDateTime.now(), new NormalTrip()),
+                        drivers,
+                        ds -> ds.stream()
+                                .filter(d -> d.getStatus() == DriverStatus.AVAILABLE)
+                                .findFirst()
+                                .orElseThrow(() -> new DriverNotAvailable("No drivers"))
+                    );
+
+                    System.out.println("Trip OK: " + trip.getPrice());
+
+                } catch (Exception e) {
+                    System.err.println("Error: " + e.getMessage());
+                }
+            });
+        }
+
+        executor.shutdown();
+        executor.awaitTermination(10, TimeUnit.SECONDS);
+
+        // =========================
+        // 5. COMPLETABLE FUTURE
+        // =========================
+        System.out.println("===== COMPLETABLE FUTURE =====");
+
+        ExecutorService executor2 = Executors.newFixedThreadPool(7);
+
+        List<CompletableFuture<Void>> futures = new ArrayList<>();
+
+        for (int i = 0; i < 7; i++) {
+
+            CompletableFuture<Void> f = CompletableFuture
+                .supplyAsync(() -> {
+                    try {
+                        return service.createTrip(
+                            new RequestTrip(passenger, A, B, LocalDateTime.now(), new NormalTrip()),
+                            drivers,
+                            ds -> ds.stream()
+                                    .filter(d -> d.getStatus() == DriverStatus.AVAILABLE)
+                                    .findFirst()
+                                    .orElseThrow(() -> new DriverNotAvailable("No drivers"))
+                        );
+                    } catch (Exception e) {
+                        throw new RuntimeException(e);
+                    }
+                }, executor2)
+                .thenAccept(trip ->
+                    System.out.println("CF Trip: " + trip.getPrice())
+                )
+                .exceptionally(ex -> {
+                    System.err.println("Fallback: " + ex.getMessage());
+                    return null;
+                });
+
+            futures.add(f);
+        }
+
+        CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
+        executor2.shutdown();
+
+        // =========================
+        // 6. WORD COUNTER
+        // =========================
+        System.out.println("===== WORD COUNTER =====");
+
+        try {
+            FileAnalysis.countWordsFromFile(
+                "src/main/resources/input.txt",
+                "src/main/resources/output.txt",
+                Arrays.asList("QA", "testing")
+            );
+        } catch (IOException e) {
+            LOGGER.error(e.getMessage());
+        }
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
